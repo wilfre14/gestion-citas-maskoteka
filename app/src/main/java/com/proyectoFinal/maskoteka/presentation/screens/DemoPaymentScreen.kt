@@ -27,7 +27,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.proyectoFinal.maskoteka.data.apiMessage
 import com.proyectoFinal.maskoteka.presentation.common.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import com.proyectoFinal.maskoteka.ui.theme.MaskotekaTheme
 
 internal const val demoCardNumber = "4242424242424242"
@@ -54,7 +57,7 @@ internal fun DemoPaymentScreen(
     service: AppointmentService,
     canPayAtClinic: Boolean,
     onBack: () -> Unit,
-    onComplete: (AppointmentStatus) -> Boolean,
+    onComplete: suspend (AppointmentStatus) -> Boolean,
 ) {
     val context = LocalContext.current
     val preview = LocalInspectionMode.current
@@ -69,9 +72,33 @@ internal fun DemoPaymentScreen(
     var code by remember { mutableStateOf(if (preview) demoCardCode else "") }
     var invalid by remember { mutableStateOf(false) }
     var reservationUnavailable by remember { mutableStateOf(false) }
+    var paymentError by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    androidx.activity.compose.BackHandler(enabled = busy) {}
+
+    fun complete(status: AppointmentStatus) {
+        if (busy) return
+        busy = true
+        paymentError = null
+        scope.launch {
+            try {
+                reservationUnavailable = !onComplete(status)
+                if (!reservationUnavailable && status == AppointmentStatus.Confirmed) {
+                    preferences?.edit()?.putBoolean(rememberDemoCardKey, rememberDemoCard)?.apply()
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Exception) {
+                paymentError = apiMessage(failure)
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        CheckoutHeader("Pago de la cita", onBack, subtitle = "Modo demostración")
+        CheckoutHeader("Pago de la cita", { if (!busy) onBack() }, subtitle = "Modo demostración")
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -180,17 +207,10 @@ internal fun DemoPaymentScreen(
                             }
                         }
                     }
-                    ClinicButton("Pagar ${service.price}", {
-                        if (isDemoCardValid(number, holder, expiry, code)) {
-                            if (onComplete(AppointmentStatus.Confirmed)) {
-                                preferences?.edit()?.putBoolean(rememberDemoCardKey, rememberDemoCard)?.apply()
-                            } else {
-                                reservationUnavailable = true
-                            }
-                        } else {
-                            invalid = true
-                        }
-                    }, Modifier.fillMaxWidth())
+                    ClinicButton(if (busy) "Procesando…" else "Pagar ${service.price}", {
+                        if (isDemoCardValid(number, holder, expiry, code)) complete(AppointmentStatus.Confirmed)
+                        else invalid = true
+                    }, Modifier.fillMaxWidth(), enabled = !busy)
                     Text(
                         "Simulación local. No se realiza ningún cargo.",
                         Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = RegistrationMuted,
@@ -202,11 +222,12 @@ internal fun DemoPaymentScreen(
                     PaymentMethodNotice("El pago quedará pendiente para la atención en clínica.")
                     if (canPayAtClinic) {
                         ClinicButton("Reservar y pagar en clínica", {
-                            reservationUnavailable = !onComplete(AppointmentStatus.PendingPayment)
-                        }, Modifier.fillMaxWidth())
+                            complete(AppointmentStatus.PendingPayment)
+                        }, Modifier.fillMaxWidth(), enabled = !busy)
                     }
                 }
             }
+            paymentError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (reservationUnavailable) {
                 Text("El horario dejó de estar disponible. Vuelve al resumen para elegir otro.", color = MaterialTheme.colorScheme.error)
             }

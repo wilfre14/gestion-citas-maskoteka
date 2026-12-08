@@ -29,6 +29,8 @@ internal fun BookingReceiptScreen(
     showUnavailable: Boolean,
     onBack: () -> Unit,
     onContinue: () -> Unit,
+    site: String = appointmentClinic,
+    busy: Boolean = false,
 ) {
     Column(Modifier.fillMaxSize()) {
         CheckoutHeader("Resumen de cita", onBack)
@@ -73,7 +75,7 @@ internal fun BookingReceiptScreen(
                         HorizontalDivider(color = ClinicBorder)
                         ReceiptDetail("▣", "FECHA Y HORA", "${clinicDate(day, "EEEE d 'de' MMMM")}, $time", "Hora de Lima")
                         HorizontalDivider(color = ClinicBorder)
-                        ReceiptDetail("◇", "SEDE DE ATENCIÓN", appointmentClinic, "Clínica veterinaria Maskoteka")
+                        ReceiptDetail("◇", "SEDE DE ATENCIÓN", site, "Clínica veterinaria Maskoteka")
                     }
                 }
             }
@@ -82,7 +84,7 @@ internal fun BookingReceiptScreen(
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Desglose de costos", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                            Text("Precios de demostración", color = RegistrationMuted, style = MaterialTheme.typography.labelSmall)
+                            Text("Tarifa del servicio", color = RegistrationMuted, style = MaterialTheme.typography.labelSmall)
                         }
                         HorizontalDivider(color = ClinicBorder)
                         if (service == AppointmentService.Checkup) {
@@ -113,7 +115,7 @@ internal fun BookingReceiptScreen(
                     ClinicSymbol("✓")
                     Text(
                         if (rescheduling) "La reprogramación conserva el estado de la cita y no genera otro cobro."
-                        else "Revisa los datos antes de continuar. La reserva pertenece a la agenda de demostración.",
+                        else "Revisa los datos y el importe antes de continuar.",
                         style = MaterialTheme.typography.bodySmall,
                         color = RegistrationMuted,
                     )
@@ -126,8 +128,8 @@ internal fun BookingReceiptScreen(
         Surface(color = Color.White, shadowElevation = 2.dp) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 ClinicButton(
-                    if (rescheduling) "Confirmar cambio" else "Confirmar y pagar (${service.price})",
-                    onContinue, Modifier.fillMaxWidth(),
+                    if (busy) "Procesando…" else if (rescheduling) "Confirmar cambio" else "Confirmar y pagar (${service.price})",
+                    onContinue, Modifier.fillMaxWidth(), enabled = !busy,
                 )
                 TextButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     Text("Modificar datos de la cita", color = RegistrationTeal)

@@ -12,6 +12,7 @@ internal data class Pet(
     val chip: String,
     val photo: Int,
     val history: List<MedicalRecord>,
+    val photoFile: java.io.File? = null,
 )
 
 internal data class MedicalRecord(val title: String, val doctor: String, val date: String)

@@ -19,11 +19,24 @@ internal enum class AppointmentStatus(val label: String) {
     val isActive: Boolean get() = this == Confirmed || this == PendingPayment
 }
 
-internal enum class AppointmentService(val title: String, val doctor: String, val price: String, val minutes: Int) {
-    Checkup("Chequeo general y vacunación", "Dra. Valeria Ramos", "S/ 85.00", 45),
-    Vaccine("Vacunación séxtuple anual", "Dra. Valeria Ramos", "S/ 75.00", 30),
-    Nutrition("Control nutricional", "Dr. Fernando Silva", "S/ 65.00", 30),
-    Dental("Limpieza dental", "Dra. Valeria Ramos", "S/ 90.00", 45),
+internal data class AppointmentService(
+    val name: String,
+    val title: String,
+    val doctor: String,
+    val price: String,
+    val minutes: Int,
+    val amount: java.math.BigDecimal = price.substringAfter("S/ ").toBigDecimal(),
+) : java.io.Serializable {
+    companion object {
+        val Checkup = AppointmentService("Checkup", "Chequeo general y vacunación", "Dra. Valeria Ramos", "S/ 85.00", 45)
+        val Vaccine = AppointmentService("Vaccine", "Vacunación séxtuple anual", "Dra. Valeria Ramos", "S/ 75.00", 30)
+        val Nutrition = AppointmentService("Nutrition", "Control nutricional", "Dr. Fernando Silva", "S/ 65.00", 30)
+        val Dental = AppointmentService("Dental", "Limpieza dental", "Dra. Valeria Ramos", "S/ 90.00", 45)
+        val entries = listOf(Checkup, Vaccine, Nutrition, Dental)
+
+        fun valueOf(name: String): AppointmentService = entries.firstOrNull { it.name == name }
+            ?: throw IllegalArgumentException("Unknown sample service")
+    }
 }
 
 internal data class Appointment(
@@ -34,8 +47,13 @@ internal data class Appointment(
     val time: String,
     val status: AppointmentStatus,
     val demoPaymentRecorded: Boolean = false,
+    val remotePet: Pet? = null,
+    val site: String = appointmentClinic,
+    val veterinarianId: String = "",
+    val remotePetId: String = "",
+    val paymentAmountKnown: Boolean = true,
 ) {
-    val pet: Pet get() = demoPets[petIndex]
+    val pet: Pet get() = remotePet ?: demoPets[petIndex]
 
     val reservationCode: String
         get() = "MSK-${UUID.nameUUIDFromBytes(id.toByteArray()).toString().take(8).uppercase()}"

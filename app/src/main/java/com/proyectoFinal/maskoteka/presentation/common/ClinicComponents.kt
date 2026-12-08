@@ -86,10 +86,13 @@ internal fun ClinicPaw(color: Color) {
 }
 
 @Composable
-internal fun ClinicButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ClinicButton(
+    label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+) {
     Button(
         onClick = onClick,
         modifier = modifier.heightIn(min = 44.dp),
+        enabled = enabled,
         shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(containerColor = RegistrationTeal, contentColor = Color.White),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
