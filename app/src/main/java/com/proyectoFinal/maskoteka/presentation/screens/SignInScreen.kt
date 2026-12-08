@@ -36,7 +36,9 @@ private val SignInBorder = Color(0xFFDCE8EC)
 @Composable
 internal fun SignInScreen(
     onRegister: () -> Unit,
-    onSignIn: (String, String) -> Boolean,
+    onSignIn: (String, String) -> Unit,
+    busy: Boolean = false,
+    apiError: String? = null,
     onForgotPassword: () -> Unit,
     onBiometrics: () -> Unit,
     onGoogleSignIn: () -> Unit,
@@ -45,7 +47,6 @@ internal fun SignInScreen(
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
-    var rejectedCredentials by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val validEmail = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
 
@@ -84,7 +85,6 @@ internal fun SignInScreen(
                 value = email,
                 onValueChange = {
                     email = it
-                    rejectedCredentials = false
                 },
                 placeholder = "nombre@correo.com",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
@@ -111,7 +111,6 @@ internal fun SignInScreen(
                 value = password,
                 onValueChange = {
                     password = it
-                    rejectedCredentials = false
                 },
                 placeholder = "Ingresa tu contraseña",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -128,9 +127,9 @@ internal fun SignInScreen(
                     }
                 },
             )
-            if (rejectedCredentials) {
+            apiError?.let { message ->
                 Text(
-                    "Correo o contraseña incorrectos para la cuenta de demostración.",
+                    message,
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 8.dp),
@@ -138,12 +137,13 @@ internal fun SignInScreen(
             }
             Spacer(Modifier.height(24.dp))
             Button(
+                enabled = !busy,
                 onClick = {
                     submitted = true
                     if (validEmail && password.isNotEmpty()) {
                         showPassword = false
                         focus.clearFocus()
-                        rejectedCredentials = !onSignIn(email.trim(), password)
+                        onSignIn(email.trim(), password)
                     }
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
@@ -151,7 +151,7 @@ internal fun SignInScreen(
                 shape = RoundedCornerShape(12.dp),
             ) {
                 Text("→", modifier = Modifier.padding(end = 10.dp))
-                Text("Iniciar sesión", fontWeight = FontWeight.Bold)
+                Text(if (busy) "Iniciando sesión…" else "Iniciar sesión", fontWeight = FontWeight.Bold)
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
@@ -291,6 +291,6 @@ private fun SignInOption(
 @Composable
 private fun SignInPreview() {
     MaskotekaTheme {
-        SignInScreen({}, { _, _ -> false }, {}, {}, {})
+        SignInScreen({}, { _, _ -> }, onForgotPassword = {}, onBiometrics = {}, onGoogleSignIn = {})
     }
 }

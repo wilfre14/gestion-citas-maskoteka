@@ -4,82 +4,174 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
-import com.proyectoFinal.maskoteka.presentation.screens.ClinicScreen
+import com.proyectoFinal.maskoteka.data.ApiSession
+import com.proyectoFinal.maskoteka.data.MaskotekaApi
+import com.proyectoFinal.maskoteka.data.apiMessage
+import com.proyectoFinal.maskoteka.presentation.screens.RemoteClinicScreen
 import com.proyectoFinal.maskoteka.presentation.screens.RegistrationScreen
 import com.proyectoFinal.maskoteka.presentation.screens.SignInScreen
-import com.proyectoFinal.maskoteka.presentation.screens.demoAccountEmail
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun MaskotekaNavigation() {
-    var showSignIn by rememberSaveable { mutableStateOf(false) }
-    var demoSignedIn by rememberSaveable { mutableStateOf(false) }
-    var notice by rememberSaveable { mutableStateOf<AuthNotice?>(null) }
+
+    var showSignIn by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    var session by remember {
+        mutableStateOf<ApiSession?>(null)
+    }
+
+    var notice by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    var error by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var busy by remember {
+        mutableStateOf(false)
+    }
+
+    val api = remember { MaskotekaApi() }
+    val scope = rememberCoroutineScope()
     val screenState = rememberSaveableStateHolder()
 
-    if (demoSignedIn) {
-        ClinicScreen(onLogout = { demoSignedIn = false })
+    fun submit(block: suspend () -> Unit) {
+        if (busy) return
+
+        busy = true
+        error = null
+
+        scope.launch {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = apiMessage(failure)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val currentSession = session
+
+    if (currentSession != null) {
+        RemoteClinicScreen(
+            currentSession,
+            onLogout = {
+                session = null
+                error = null
+            }
+        )
         return
     }
 
-    BackHandler(enabled = showSignIn) { showSignIn = false }
+    BackHandler(enabled = showSignIn || busy) {
+        if (!busy) {
+            showSignIn = false
+            error = null
+        }
+    }
 
     if (showSignIn) {
+
         screenState.SaveableStateProvider("sign-in") {
+
             SignInScreen(
-                onRegister = { showSignIn = false },
-                onSignIn = { email, password ->
-                    val accepted = email.equals(demoAccountEmail, ignoreCase = true) &&
-                        password == "Maskoteka123!"
-                    demoSignedIn = accepted
-                    accepted
+                onRegister = {
+                    if (!busy) {
+                        showSignIn = false
+                        error = null
+                    }
                 },
-                onForgotPassword = { notice = AuthNotice.PasswordRecovery },
-                onBiometrics = { notice = AuthNotice.Biometrics },
-                onGoogleSignIn = { notice = AuthNotice.Google },
+                onSignIn = { email, password ->
+                    submit {
+                        session = api.login(email, password)
+                    }
+                },
+                busy = busy,
+                apiError = error,
+                onForgotPassword = {
+                    notice =
+                        "La API todavía no ofrece recuperación de contraseña."
+                },
+                onBiometrics = {
+                    notice =
+                        "La biometría todavía no está integrada con la cuenta de Maskoteka."
+                },
+                onGoogleSignIn = {
+                    notice =
+                        "La API todavía no ofrece inicio de sesión con Google."
+                }
             )
         }
+
     } else {
+
         screenState.SaveableStateProvider("registration") {
+
             RegistrationScreen(
-                onValidRegistration = { notice = AuthNotice.Registration },
-                onSignIn = { showSignIn = true },
+                onValidRegistration = {
+                        name, surname, email, password, phone ->
+
+                    submit {
+                        api.register(
+                            name = name,
+                            surname = surname,
+                            email = email,
+                            password = password,
+                            phone = phone
+                        )
+
+                        showSignIn = true
+
+                        notice =
+                            "Tu cuenta se creó correctamente. Ahora puedes iniciar sesión."
+                    }
+                },
+                busy = busy,
+                apiError = error,
+                onSignIn = {
+                    if (!busy) {
+                        showSignIn = true
+                        error = null
+                    }
+                }
             )
         }
     }
 
-    notice?.let { currentNotice ->
+    notice?.let { message ->
+
         AlertDialog(
-            onDismissRequest = { notice = null },
-            title = { Text(currentNotice.title) },
-            text = { Text(currentNotice.message) },
-            confirmButton = {
-                TextButton(onClick = { notice = null }) { Text("Entendido") }
+            onDismissRequest = {
+                notice = null
             },
+            title = {
+                Text("Maskoteka")
+            },
+            text = {
+                Text(message)
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        notice = null
+                    }
+                ) {
+                    Text("Entendido")
+                }
+            }
         )
     }
 }
 
-private enum class AuthNotice(val title: String, val message: String) {
-    Registration(
-        "Formulario validado",
-        "Los datos son válidos. La creación de cuentas aún no está disponible.",
-    ),
-    PasswordRecovery(
-        "Recuperar contraseña",
-        "La recuperación de contraseña aún no está disponible.",
-    ),
-    Biometrics(
-        "Biometría",
-        "El inicio de sesión mediante biometría aún no está disponible.",
-    ),
-    Google(
-        "Iniciar sesión con Google",
-        "El inicio de sesión con Google aún no está disponible.",
-    ),
-}

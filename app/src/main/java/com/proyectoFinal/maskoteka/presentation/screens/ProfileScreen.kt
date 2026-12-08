@@ -40,8 +40,10 @@ internal data class DemoProfile(
     val mobile: String = "987654321",
     val location: String = "San Isidro, Lima",
     val reminders: Boolean = true,
+    val surname: String = "",
 ) {
-    val contact: String get() = "+51 ${mobile.chunked(3).joinToString(" ")} · $location"
+    val displayName: String get() = listOf(name, surname).filter(String::isNotBlank).joinToString(" ")
+    val contact: String get() = listOf(mobile.takeIf(String::isNotBlank)?.let { "+51 ${it.chunked(3).joinToString(" ")}" }, location.takeIf(String::isNotBlank)).filterNotNull().joinToString(" · ").ifBlank { "Sin datos de contacto" }
 }
 
 internal class DemoProfileStore(context: Context) {
@@ -84,6 +86,9 @@ internal fun ProfileScreen(
     onPets: () -> Unit,
     onLogout: () -> Unit,
     onBack: (() -> Unit)? = null,
+    email: String = demoAccountEmail,
+    pets: List<Pet> = demoPets,
+    remote: Boolean = false,
 ) {
     val context = LocalContext.current
     val preview = LocalInspectionMode.current
@@ -127,7 +132,7 @@ internal fun ProfileScreen(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ProfileSummary(profile, onPets)
+            ProfileSummary(profile, onPets, email, pets, remote)
 
             ProfileSection("GESTIÓN DE CUENTA") {
                 ProfileRow("▣", "Datos personales y contacto", profile.contact) { dialog = ProfileDialog.Contact }
@@ -172,6 +177,8 @@ internal fun ProfileScreen(
     when (dialog) {
         ProfileDialog.Contact -> EditProfileDialog(
             profile = profile,
+            email = email,
+            remote = remote,
             onClose = { dialog = null },
             onSave = {
                 onSave(it)
@@ -210,7 +217,7 @@ internal fun ProfileScreen(
         )
         ProfileDialog.Security -> ProfileMessage(
             ProfileDialog.Security.title,
-            "El inicio de sesión usa una cuenta de demostración. El cambio de contraseña y la verificación en dos pasos están pendientes de integración.",
+            "El cambio de contraseña y la verificación en dos pasos están pendientes de integración.",
         ) { dialog = null }
         ProfileDialog.Support -> ProfileMessage(
             ProfileDialog.Support.title,
@@ -218,12 +225,12 @@ internal fun ProfileScreen(
         ) { dialog = null }
         ProfileDialog.Privacy -> ProfileMessage(
             ProfileDialog.Privacy.title,
-            "Esta versión guarda los datos de contacto, las citas y las preferencias de la cuenta de demostración en el dispositivo. El pago simulado solo puede recordar la preferencia de autocompletar la tarjeta de prueba.",
+            if (remote) "El perfil y las citas se gestionan en la API de Maskoteka. El dispositivo guarda la preferencia de recordatorios y las referencias de pagos simulados registrados aquí." else "La versión de demostración guarda los datos de contacto, las citas y las preferencias en el dispositivo.",
         ) { dialog = null }
         ProfileDialog.Logout -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text("¿Cerrar sesión?") },
-            text = { Text("Puedes volver a entrar con la cuenta de demostración.") },
+            text = { Text("Puedes volver a entrar con tu correo y contraseña.") },
             confirmButton = { TextButton(onClick = onLogout) { Text("Cerrar sesión", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancelar") } },
         )
@@ -232,35 +239,62 @@ internal fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileSummary(profile: DemoProfile, onPets: () -> Unit) {
+private fun ProfileSummary(profile: DemoProfile, onPets: () -> Unit, email: String, pets: List<Pet>, remote: Boolean) {
     ClinicCard(Modifier.fillMaxWidth()) {
         Column(
             Modifier.background(Brush.linearGradient(listOf(Color.White, Color(0xFFE5FAF7)))).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Image(
-                    painterResource(R.drawable.demo_carlos), null, Modifier.size(58.dp).clip(CircleShape),
-                    contentScale = ContentScale.Crop,
-                )
+                if (remote) {
+                    Surface(shape = CircleShape, color = ClinicTint, contentColor = RegistrationTeal) {
+                        Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+                            Text(profile.displayName.take(1).uppercase(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    Image(
+                        painterResource(R.drawable.demo_carlos), null, Modifier.size(58.dp).clip(CircleShape),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(profile.name, fontWeight = FontWeight.Bold)
-                    Text(demoAccountEmail, style = MaterialTheme.typography.bodySmall, color = RegistrationMuted)
-                    ClinicTag("Plan Familiar · ${demoPets.size} mascotas activas")
+                    Text(profile.displayName.ifBlank { email }, fontWeight = FontWeight.Bold)
+                    Text(email, style = MaterialTheme.typography.bodySmall, color = RegistrationMuted)
+                    ClinicTag(if (remote) "${pets.size} mascotas registradas" else "Plan Familiar · ${pets.size} mascotas activas")
                 }
             }
             HorizontalDivider(color = ClinicBorder)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy((-7).dp)) {
-                    demoPets.forEach { pet ->
-                        Image(
-                            painterResource(pet.photo), null, Modifier.size(23.dp).clip(CircleShape),
-                            contentScale = ContentScale.Crop,
-                        )
+                    pets.forEach { pet ->
+                        if (remote && pet.photoFile == null) {
+                            Surface(
+                                modifier = Modifier.size(23.dp),
+                                shape = CircleShape,
+                                color = ClinicTint,
+                                contentColor = RegistrationTeal,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        pet.name.take(1).uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        } else {
+                            PetImage(
+                                pet = pet,
+                                contentDescription = "Foto de ${pet.name}",
+                                modifier = Modifier.size(23.dp).clip(CircleShape),
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
                     }
                 }
                 Text(
-                    demoPets.joinToString(" y ") { "${it.name} (${it.breed})" },
+                    pets.joinToString(" y ") { "${it.name} (${it.breed})" }.ifBlank { "Sin mascotas registradas" },
                     modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                 )
                 TextButton(onClick = onPets, contentPadding = PaddingValues(horizontal = 4.dp)) {
@@ -315,7 +349,7 @@ private fun ProfileReminderRow(enabled: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun EditProfileDialog(profile: DemoProfile, onClose: () -> Unit, onSave: (DemoProfile) -> Unit) {
+private fun EditProfileDialog(profile: DemoProfile, email: String, remote: Boolean, onClose: () -> Unit, onSave: (DemoProfile) -> Unit) {
     var name by rememberSaveable { mutableStateOf(profile.name) }
     var mobile by rememberSaveable { mutableStateOf(profile.mobile) }
     var location by rememberSaveable { mutableStateOf(profile.location) }
@@ -331,7 +365,7 @@ private fun EditProfileDialog(profile: DemoProfile, onClose: () -> Unit, onSave:
             ) {
                 OutlinedTextField(
                     name, { name = it.take(60) }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Nombre completo") }, singleLine = true,
+                    label = { Text(if (remote) "Nombre" else "Nombre completo") }, singleLine = true,
                 )
                 OutlinedTextField(
                     mobile, { mobile = it.filter { digit -> digit in '0'..'9' }.take(9) },
@@ -340,17 +374,18 @@ private fun EditProfileDialog(profile: DemoProfile, onClose: () -> Unit, onSave:
                     isError = mobile.isNotEmpty() && !validMobile,
                     supportingText = { Text("9 dígitos y empieza por 9") },
                 )
-                OutlinedTextField(
+                if (!remote) OutlinedTextField(
                     location, { location = it.take(60) }, modifier = Modifier.fillMaxWidth(),
                     label = { Text("Distrito y ciudad") }, singleLine = true,
                 )
-                Text("Correo de acceso: $demoAccountEmail", style = MaterialTheme.typography.bodySmall)
+                if (remote && profile.surname.isNotBlank()) Text("Apellido: ${profile.surname}", style = MaterialTheme.typography.bodySmall)
+                Text("Correo de acceso: $email", style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { onSave(profile.copy(name = name.trim(), mobile = mobile, location = location.trim())) },
-                enabled = name.isNotBlank() && validMobile && location.isNotBlank(),
+                enabled = name.isNotBlank() && validMobile && (remote || location.isNotBlank()),
             ) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancelar") } },
@@ -366,3 +401,4 @@ private fun ProfileMessage(title: String, message: String, onClose: () -> Unit) 
         confirmButton = { TextButton(onClick = onClose) { Text("Cerrar") } },
     )
 }
+

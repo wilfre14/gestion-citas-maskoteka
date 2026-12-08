@@ -119,7 +119,7 @@ internal fun PaymentConfirmationScreen(
                     HorizontalDivider(color = ClinicBorder)
                     ConfirmationInfo("✚", "SERVICIO", appointment.service.title)
                     ConfirmationInfo("▣", "FECHA Y HORA", "${clinicDate(appointment.day, "EEEE d 'de' MMMM")} · ${appointment.time}")
-                    ConfirmationInfo("◎", "ESPECIALISTA Y SEDE", "${appointment.service.doctor} · $appointmentClinic")
+                    ConfirmationInfo("◎", "ESPECIALISTA Y SEDE", "${appointment.service.doctor} · ${appointment.site}")
                     HorizontalDivider(color = ClinicBorder)
                     Row(
                         Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -166,7 +166,7 @@ private fun openAppointmentCalendar(context: Context, appointment: Appointment):
     val start = appointment.startsAtMillis
     val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).apply {
         putExtra(CalendarContract.Events.TITLE, "Maskoteka · ${appointment.pet.name}")
-        putExtra(CalendarContract.Events.EVENT_LOCATION, appointmentClinic)
+        putExtra(CalendarContract.Events.EVENT_LOCATION, appointment.site)
         putExtra(
             CalendarContract.Events.DESCRIPTION,
             "${appointment.service.title}\n${appointment.service.doctor}\nReserva ${appointment.reservationCode}\nCita de demostración",

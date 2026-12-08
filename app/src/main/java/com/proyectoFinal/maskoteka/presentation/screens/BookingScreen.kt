@@ -186,7 +186,7 @@ internal fun BookingScreen(
 }
 
 @Composable
-private fun BookingSteps(step: Int) {
+internal fun BookingSteps(step: Int) {
     Row(
         Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
@@ -248,10 +248,10 @@ private fun BookingChoice(title: String, detail: String, selected: Boolean, onCl
     }
 }
 
-private fun monthStart(day: Long): Long = clinicCalendar(day).apply { set(Calendar.DAY_OF_MONTH, 1) }.timeInMillis
+internal fun monthStart(day: Long): Long = clinicCalendar(day).apply { set(Calendar.DAY_OF_MONTH, 1) }.timeInMillis
 
 @Composable
-private fun BookingCalendar(
+internal fun BookingCalendar(
     month: Long,
     selected: Long,
     today: Long,

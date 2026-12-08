@@ -1,0 +1,160 @@
+==========================================================================
+ MASKOTEKA - GESTION DE CITAS VETERINARIAS
+ Documentacion de tablas, campos y endpoints
+==========================================================================
+Arquitectura : Android (Jetpack Compose) -> Amazon API Gateway -> AWS Lambda (Python) -> Amazon DynamoDB
+Region/URL base : <COMPLETAR: https://xxxxxxxx.execute-api.<region>.amazonaws.com/<stage>>
+Formato        : JSON. Todas las respuestas incluyen "success" (true/false).
+
+Integrantes:
+  - Abanto Castillo Luis Angel
+  - Chiroque Sullon Frank Alonso
+  - Mucha Orellano Isabel Cristina
+  - Ñañez Flores Jose Carlos
+  - Rosales Sanchez Wilfredo
+
+==========================================================================
+ 1. TABLAS DE DYNAMODB Y CAMPOS
+==========================================================================
+
+TABLA: usuarios                      (clave de particion: id)
+  id                 String  UUID generado por la funcion
+  nombre             String  obligatorio
+  apellido           String  obligatorio
+  correo             String  obligatorio
+  clave              String  obligatorio (no se devuelve en las respuestas)
+  telefono           String  obligatorio
+  fecha_registro     String  fecha/hora UTC (ISO 8601)
+  fecha_actualizacion String  se agrega al actualizar
+
+TABLA: mascotas                      (clave de particion: id_mascota)
+  id_mascota         String  UUID generado por la funcion
+  id_usuario         String  obligatorio (dueño)
+  nombre             String  obligatorio
+  especie            String  obligatorio
+  raza               String  opcional
+  edad               Number  opcional
+  sexo               String  opcional
+  peso               Number  opcional
+  fecha_registro     String  fecha/hora UTC (ISO 8601)
+
+TABLA: servicios                     (clave de particion: id_servicio)
+  id_servicio        String
+  (Los demas campos no estan definidos en el codigo de las Lambdas; solo se
+   leen registros ya cargados en la tabla. COMPLETAR segun la tabla real,
+   por ejemplo nombre, precio, duracion.)
+
+TABLA: disponibilidad                (clave de particion: id_disponibilidad)
+  id_disponibilidad  String
+  id_veterinario     String
+  nombre_veterinario String
+  fecha              String
+  hora               String
+  sede               String
+  estado             String  ("disponible" cuando el horario esta libre)
+
+TABLA: citas                         (clave de particion: id_cita)
+  id_cita            String  UUID generado por la funcion
+  id_usuario         String  obligatorio
+  id_mascota         String  obligatorio
+  id_servicio        String  obligatorio
+  id_veterinario     String  opcional
+  nombre_veterinario String  se agrega al reprogramar / se completa al obtener
+  fecha              String  obligatorio
+  hora               String  obligatorio
+  sede               String  opcional
+  estado             String  pendiente | cancelada | reprogramada
+  monto              Number  opcional
+  fecha_registro     String  fecha/hora UTC (ISO 8601)
+
+TABLA: pagos                         (clave de particion: id_pago)
+  id_pago            String  UUID generado por la funcion
+  id_cita            String  obligatorio
+  id_usuario         String  obligatorio
+  monto              Number  obligatorio (Decimal)
+  metodo             String  obligatorio
+  estado             String  "registrado"
+  referencia         String  UUID generado por la funcion
+  fecha_pago         String  fecha/hora UTC (ISO 8601)
+
+==========================================================================
+ 2. ENDPOINTS (23 funciones Lambda)
+==========================================================================
+NOTA: el codigo de las Lambdas define que parametros reciben (id en la ruta
+"pathParameters", filtros en "queryStringParameters" y datos en el "body"),
+pero las rutas de API Gateway no estan incluidas en el codigo. Las rutas de
+abajo siguen esa estructura REST; ajustarlas si en API Gateway se
+configuraron con otros nombres.
+
+---- USUARIOS ----
+POST   /usuarios                funUsuarioRegistrar
+       Body: nombre, apellido, correo, clave, telefono
+       Resp: 201 | 400 (falta campo) | 500
+POST   /usuarios/login          funUsuarioLogin
+       Body: correo, clave
+       Resp: 200 | 400 | 401 (clave incorrecta) | 404 (no existe) | 500
+GET    /usuarios                funUsuarioListar   (no devuelve la clave)
+GET    /usuarios/{id}           funUsuarioObtener
+       Resp: 200 | 400 | 404
+PUT    /usuarios/{id}           funUsuarioActualizar
+       Body (alguno): nombre, apellido, correo, telefono
+       Resp: 200 | 400 | 404
+DELETE /usuarios/{id}           funUsuarioEliminar
+       Resp: 200 | 400 | 404
+
+---- MASCOTAS ----
+POST   /mascotas                funMascotaRegistrar
+       Body: id_usuario*, nombre*, especie*, raza, edad, sexo, peso
+       Resp: 201 | 400 | 500
+GET    /mascotas                funMascotaListar
+       Query opcional: id_usuario
+GET    /mascotas/{id}           funMascotaObtener
+       Resp: 200 | 400 | 404
+PUT    /mascotas/{id}           funMascotaActualizar
+       Body (alguno): nombre, especie, raza, edad, sexo, peso
+       Resp: 200 | 400 | 404
+DELETE /mascotas/{id}           funMascotaEliminar
+       Resp: 200 | 400 | 500
+
+---- SERVICIOS ----
+GET    /servicios               funServicioListar
+GET    /servicios/{id}          funServicioObtener
+       Resp: 200 | 400 | 404
+
+---- DISPONIBILIDAD ----
+GET    /disponibilidad          funDisponibilidadListar
+       Query opcional: id_veterinario, fecha, sede, estado
+GET    /disponibilidad/{id}     funDisponibilidadObtener
+       Resp: 200 | 400 | 404
+
+---- CITAS ----
+POST   /citas                   funCitaRegistrar
+       Body: id_usuario*, id_mascota*, id_servicio*, fecha*, hora*,
+             id_veterinario, sede, monto
+       Resp: 201 (estado inicial "pendiente") | 400 | 500
+GET    /citas                   funCitaListar
+       Query opcional: id_usuario
+GET    /citas/{id}              funCitaObtener  (completa nombre_veterinario)
+       Resp: 200 | 400 | 404
+PUT    /citas/{id}/cancelar     funCitaCancelar (estado -> "cancelada")
+       Resp: 200 | 400 | 500
+PUT    /citas/{id}/reprogramar  funCitaReprogramar (estado -> "reprogramada")
+       Body (alguno): fecha, hora, id_veterinario, sede
+       Valida disponibilidad si cambia el veterinario.
+       Resp: 200 | 400 | 404
+
+---- PAGOS ----
+POST   /pagos                   funPagoRegistrar
+       Body: id_cita*, id_usuario*, monto*, metodo*
+       Resp: 201 | 400 | 500
+GET    /pagos                   funPagoListar
+GET    /pagos/{id}              funPagoObtener
+       Resp: 200 | 400 | 404
+
+(* = obligatorio)
+
+==========================================================================
+ 3. FORMATO DE RESPUESTA
+==========================================================================
+Exito : { "success": true, "message": "...", "data": {...} | [...], "count": n }
+Error : { "success": false, "message": "..." }  o  { "success": false, "error": "..." }

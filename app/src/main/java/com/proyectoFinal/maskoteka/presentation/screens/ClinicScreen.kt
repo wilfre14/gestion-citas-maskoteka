@@ -279,7 +279,7 @@ internal fun ClinicScreen(
 }
 
 @Composable
-private fun ClinicNavigationBar(tab: ClinicTab, select: (ClinicTab) -> Unit) {
+internal fun ClinicNavigationBar(tab: ClinicTab, select: (ClinicTab) -> Unit) {
     NavigationBar(containerColor = ClinicBackground, tonalElevation = 0.dp) {
         val colors = NavigationBarItemDefaults.colors(
             selectedIconColor = RegistrationTeal,
